@@ -1,0 +1,382 @@
+
+import crypto from "crypto";
+
+import OAuthState from "../models/oAuthState.model.js";
+import InstagramAccount from "../models/instagramAccount.model.js";
+import InstagramMedia from "../models/instagramMedia.model.js";
+
+import {
+  getInstagramAuthUrl,
+  getShortLivedToken,
+  getLongLivedToken,
+  refreshInstagramToken,
+  getInstagramProfile as fetchProfile,
+  getInstagramMedia as fetchMedia,
+} from "../services/instagram.service.js";
+
+import {
+  encryptToken,
+  decryptToken,
+} from "../utils/encryption.js";
+
+// Hash OAuth state
+const hashState = (state) => {
+  return crypto
+    .createHash("sha256")
+    .update(state)
+    .digest("hex");
+};
+
+// Save media without duplicates
+const saveMedia = async (media, account, userId) => {
+  if (!media.length) return;
+
+  const operations = media.map((item) => ({
+    updateOne: {
+      filter: {
+        instagramAccountId: account._id,
+        instagramMediaId: item.id,
+      },
+
+      update: {
+        $set: {
+          userId,
+          caption: item.caption || "",
+          mediaType: item.media_type,
+          mediaUrl: item.media_url || "",
+          thumbnailUrl: item.thumbnail_url || "",
+          permalink: item.permalink || "",
+          timestamp: item.timestamp
+            ? new Date(item.timestamp)
+            : null,
+        },
+      },
+
+      upsert: true,
+    },
+  }));
+
+  await InstagramMedia.bulkWrite(operations);
+};
+
+// CONNECT INSTAGRAM
+export const connectInstagram = async (req, res) => {
+  try {
+    const state = crypto.randomBytes(32).toString("hex");
+
+    await OAuthState.create({
+      stateHash: hashState(state),
+      userId: req.user.id,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    const authUrl = getInstagramAuthUrl(state);
+
+    return res.redirect(authUrl);
+  } catch (error) {
+    console.error("Connect Instagram:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to connect Instagram",
+    });
+  }
+};
+
+// INSTAGRAM CALLBACK
+export const instagramCallback = async (req, res) => {
+  try {
+    const { code, state, error } = req.query;
+
+    if (error) {
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/dashboard?instagram=denied`
+      );
+    }
+
+    if (
+      !code ||
+      !state ||
+      typeof code !== "string" ||
+      typeof state !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid OAuth callback",
+      });
+    }
+
+    // Validate OAuth state
+    const oauthState = await OAuthState.findOneAndDelete({
+      stateHash: hashState(state),
+      expiresAt: { $gt: new Date() },
+    });
+
+    if (!oauthState) {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid or expired OAuth state",
+      });
+    }
+
+    // Get short-lived token
+    const shortToken = await getShortLivedToken(code);
+
+    // Get long-lived token
+    const longToken = await getLongLivedToken(
+      shortToken.access_token
+    );
+
+    const accessToken = longToken.access_token;
+
+    // Fetch Instagram profile
+    const profile = await fetchProfile(accessToken);
+
+    const instagramUserId =
+      profile.user_id || profile.id || String(shortToken.user_id);
+
+    if (!instagramUserId) {
+      throw new Error("Instagram user ID missing");
+    }
+
+    // Encrypt Instagram token
+    const encryptedToken = encryptToken(accessToken);
+
+    // Save Instagram account
+    const account = await InstagramAccount.findOneAndUpdate(
+      {
+        userId: oauthState.userId,
+      },
+      {
+        $set: {
+          instagramUserId,
+          username: profile.username,
+          accountType: profile.account_type || "",
+          mediaCount: profile.media_count || 0,
+          followersCount: profile.followers_count ?? null,
+          encryptedAccessToken: encryptedToken,
+          tokenExpiresAt: new Date(
+            Date.now() + longToken.expires_in * 1000
+          ),
+          connectedAt: new Date(),
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    // Fetch first page of media
+    const mediaResponse = await fetchMedia(accessToken);
+
+    await saveMedia(
+      mediaResponse.data || [],
+      account,
+      oauthState.userId
+    );
+
+    account.lastSyncedAt = new Date();
+    await account.save();
+
+    return res.redirect(
+      `${process.env.FRONTEND_URL}/dashboard?instagram=connected`
+    );
+  } catch (error) {
+    console.error(
+      "Instagram Callback:",
+      error.response?.data || error.message
+    );
+
+    return res.redirect(
+      `${process.env.FRONTEND_URL}/dashboard?instagram=failed`
+    );
+  }
+};
+
+// GET INSTAGRAM PROFILE
+export const getProfile = async (req, res) => {
+  try {
+    const account = await InstagramAccount.findOne({
+      userId: req.user.id,
+    });
+
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: "Instagram account not connected",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: account,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to get profile",
+    });
+  }
+};
+
+// GET INSTAGRAM MEDIA
+export const getMedia = async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(
+      50,
+      Math.max(1, Number(req.query.limit) || 20)
+    );
+
+    const account = await InstagramAccount.findOne({
+      userId: req.user.id,
+    });
+
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: "Instagram account not connected",
+      });
+    }
+
+    const filter = {
+      userId: req.user.id,
+      instagramAccountId: account._id,
+    };
+
+    const [media, total] = await Promise.all([
+      InstagramMedia.find(filter)
+        .sort({ timestamp: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+
+      InstagramMedia.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        media,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to get media",
+    });
+  }
+};
+
+// SYNC INSTAGRAM DATA
+export const syncInstagram = async (req, res) => {
+  try {
+    const account = await InstagramAccount.findOne({
+      userId: req.user.id,
+    }).select("+encryptedAccessToken");
+
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: "Instagram account not connected",
+      });
+    }
+
+    let accessToken = decryptToken(
+      account.encryptedAccessToken
+    );
+
+    // Refresh token if it is close to expiry
+    if (
+      account.tokenExpiresAt &&
+      account.tokenExpiresAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
+    ) {
+      const refreshed = await refreshInstagramToken(accessToken);
+
+      accessToken = refreshed.access_token;
+
+      account.encryptedAccessToken = encryptToken(accessToken);
+
+      account.tokenExpiresAt = new Date(
+        Date.now() + refreshed.expires_in * 1000
+      );
+    }
+
+    const [profile, mediaResponse] = await Promise.all([
+      fetchProfile(accessToken),
+      fetchMedia(accessToken),
+    ]);
+
+    account.username = profile.username;
+    account.accountType = profile.account_type || "";
+    account.mediaCount = profile.media_count || 0;
+    account.followersCount = profile.followers_count ?? null;
+    account.lastSyncedAt = new Date();
+
+    await account.save();
+
+    await saveMedia(
+      mediaResponse.data || [],
+      account,
+      req.user.id
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Instagram data synchronized",
+      data: {
+        username: account.username,
+        mediaSynced: (mediaResponse.data || []).length,
+        lastSyncedAt: account.lastSyncedAt,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Instagram Sync:",
+      error.response?.data || error.message
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Instagram synchronization failed",
+    });
+  }
+};
+
+// DISCONNECT INSTAGRAM
+export const disconnectInstagram = async (req, res) => {
+  try {
+    const account = await InstagramAccount.findOneAndDelete({
+      userId: req.user.id,
+    });
+
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: "Instagram account not connected",
+      });
+    }
+
+    await InstagramMedia.deleteMany({
+      userId: req.user.id,
+      instagramAccountId: account._id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Instagram disconnected successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to disconnect Instagram",
+    });
+  }
+};
