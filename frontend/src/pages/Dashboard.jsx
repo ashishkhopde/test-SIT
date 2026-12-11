@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { useGetMeQuery, useLogoutMutation } from "../api/authApi";
+import { PageLoader } from "../components/PageLoader";
 
 import {
   useLazyGetConnectUrlQuery,
@@ -33,12 +34,13 @@ export default function Dashboard() {
   const { data: profileData, isLoading: profileLoading, isError } =
     useGetProfileQuery();
 
-  const { data: mediaData } = useGetMediaQuery();
+  const { data: mediaData, isLoading: mediaLoading } = useGetMediaQuery();
 
-  const [getConnectUrl] = useLazyGetConnectUrlQuery();
+  const [getConnectUrl, { isFetching: connectingInstagram }] =
+    useLazyGetConnectUrlQuery();
   const [sync, { isLoading: syncing }] = useSyncInstagramMutation();
   const [disconnect] = useDisconnectInstagramMutation();
-  const [logout] = useLogoutMutation();
+  const [logout, { isLoading: loggingOut }] = useLogoutMutation();
   const [mediaFilter, setMediaFilter] = useState("ALL");
 
   const user = userData?.user || userData?.data?.user || userData?.data;
@@ -112,12 +114,10 @@ export default function Dashboard() {
 
   if (userLoading || profileLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-medium text-slate-600 shadow-sm">
-          <RefreshCw size={18} className="animate-spin text-violet-600" />
-          Loading your workspace...
-        </div>
-      </main>
+      <PageLoader
+        label="Loading your workspace..."
+        sublabel="Fetching your profile and Instagram account"
+      />
     );
   }
 
@@ -151,10 +151,13 @@ export default function Dashboard() {
             </span>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-violet-500/15"
+              disabled={loggingOut}
+              className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-violet-500/15 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <LogOut size={16} />
-              <span className="hidden sm:inline">Sign out</span>
+              <span className="hidden sm:inline">
+                {loggingOut ? "Signing out..." : "Sign out"}
+              </span>
             </button>
           </div>
         </div>
@@ -216,9 +219,10 @@ export default function Dashboard() {
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={connectInstagram}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-500/15"
+                  disabled={connectingInstagram}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-500/15 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Change account
+                  {connectingInstagram ? "Connecting..." : "Change account"}
                 </button>
                 <button
                   onClick={handleDisconnect}
@@ -255,10 +259,20 @@ export default function Dashboard() {
               </p>
               <button
                 onClick={connectInstagram}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-violet-800 shadow-lg transition hover:bg-violet-50 focus:outline-none focus:ring-4 focus:ring-white/30"
+                disabled={connectingInstagram}
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-violet-800 shadow-lg transition hover:bg-violet-50 focus:outline-none focus:ring-4 focus:ring-white/30 disabled:cursor-not-allowed disabled:opacity-75"
               >
-                Connect Instagram
-                <ArrowUpRight size={17} />
+                {connectingInstagram ? (
+                  <>
+                    <RefreshCw size={17} className="animate-spin" />
+                    Connecting...
+                  </>
+                ) : (
+                  <>
+                    Connect Instagram
+                    <ArrowUpRight size={17} />
+                  </>
+                )}
               </button>
             </div>
           </section>
@@ -327,7 +341,26 @@ export default function Dashboard() {
             )}
           </div>
 
-          {media.length === 0 ? (
+          {mediaLoading ? (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm"
+                >
+                  <div className="aspect-[4/5] animate-pulse bg-slate-200/80" />
+                  <div className="space-y-3 p-4">
+                    <div className="h-3.5 w-4/5 animate-pulse rounded bg-slate-200/80" />
+                    <div className="h-3.5 w-3/5 animate-pulse rounded bg-slate-200/80" />
+                    <div className="flex justify-between border-t border-slate-100 pt-3">
+                      <div className="h-3 w-20 animate-pulse rounded bg-slate-200/80" />
+                      <div className="h-3 w-16 animate-pulse rounded bg-slate-200/80" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : media.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
                 <Image size={25} />
