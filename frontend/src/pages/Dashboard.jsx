@@ -1,13 +1,15 @@
-
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArrowUpRight,
   Camera,
-  Images,
-  Users,
-  RefreshCw,
-  LogOut,
+  Check,
   ExternalLink,
+  Image,
+  Images,
+  LogOut,
+  RefreshCw,
+  Users,
 } from "lucide-react";
 
 import { useGetMeQuery, useLogoutMutation } from "../api/authApi";
@@ -73,74 +75,123 @@ export default function Dashboard() {
     }
   };
 
+  const connectInstagram = () => {
+    window.location.href = `${API_URL}/instagram/connect`;
+  };
+
   if (userLoading || profileLoading) {
-    return <div className="p-10 text-center">Loading dashboard...</div>;
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-medium text-slate-600 shadow-sm">
+          <RefreshCw size={18} className="animate-spin text-violet-600" />
+          Loading your workspace...
+        </div>
+      </main>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b bg-white px-6 py-5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            InstaFlow
-          </h1>
-          <p className="text-sm text-slate-500">
-            Welcome, {user?.username || "User"}
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#f7f7fb] text-slate-900">
+      <header className="border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <a href="/dashboard" className="flex items-center gap-3">
+            <span className="rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 p-2.5 text-white shadow-lg shadow-violet-500/20">
+              <Camera size={21} />
+            </span>
+            <span>
+              <span className="block text-base font-semibold tracking-tight text-slate-950">
+                Social Studio
+              </span>
+              <span className="hidden text-xs text-slate-500 sm:block">
+                Instagram workspace
+              </span>
+            </span>
+          </a>
 
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 rounded-xl border px-4 py-2 text-sm"
-        >
-          <LogOut size={17} /> Logout
-        </button>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-semibold text-slate-800">
+                {user?.username || "User"}
+              </p>
+              <p className="text-xs text-slate-500">Creator dashboard</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-sm font-bold text-violet-700">
+              {(user?.username || "U").slice(0, 1).toUpperCase()}
+            </span>
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-violet-500/15"
+            >
+              <LogOut size={16} />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-7 p-5 md:p-8">
-        <div>
-          <h2 className="text-2xl font-bold">Dashboard Overview</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage your Instagram account and content.
-          </p>
-        </div>
+      <main className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8 sm:py-10">
+        <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-violet-700">
+              Your workspace
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+              Good to see you, {user?.username || "creator"}.
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500 sm:text-base">
+              Keep an eye on your Instagram profile and the content you’ve
+              shared.
+            </p>
+          </div>
+          {profile && !isError && (
+            <button
+              onClick={() => sync().unwrap().catch(() => alert("Sync failed"))}
+              disabled={syncing}
+              className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition hover:from-violet-800 hover:to-fuchsia-700 focus:outline-none focus:ring-4 focus:ring-violet-500/25 disabled:cursor-not-allowed disabled:opacity-65 sm:self-auto"
+            >
+              <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
+              {syncing ? "Syncing..." : "Sync account"}
+            </button>
+          )}
+        </section>
 
         {profile && !isError ? (
-          <section className="rounded-2xl border bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-5">
+          <section className="overflow-hidden rounded-3xl border border-violet-200/70 bg-white shadow-sm shadow-violet-950/[0.03]">
+            <div className="h-1.5 bg-gradient-to-r from-violet-600 via-fuchsia-500 to-rose-400" />
+            <div className="flex flex-col justify-between gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
               <div className="flex items-center gap-4">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-purple-100">
-                  <Camera className="text-purple-600" size={32} />
+                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-fuchsia-100 text-violet-700 ring-1 ring-violet-200/70 sm:h-[72px] sm:w-[72px]">
+                  <Camera size={29} />
+                  <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white">
+                    <Check size={13} strokeWidth={3} />
+                  </span>
                 </div>
-
-                <div>
-                  <h3 className="text-lg font-bold">
-                    @{profile.username}
-                  </h3>
-                  <p className="text-sm text-green-600">Connected</p>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">
+                      @{profile.username}
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      Connected
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Your Instagram account is ready to go.
+                  </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={() => window.location.href = `${API_URL}/instagram/connect`}
-                  className="rounded-xl border px-4 py-2 text-sm"
+                  onClick={connectInstagram}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-500/15"
                 >
-                  Change Account
+                  Change account
                 </button>
-
-                <button
-                  onClick={() => sync().unwrap().catch(() => alert("Sync failed"))}
-                  disabled={syncing}
-                  className="flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2 text-sm text-white disabled:opacity-50"
-                >
-                  <RefreshCw size={16} />
-                  {syncing ? "Syncing..." : "Sync"}
-                </button>
-
                 <button
                   onClick={handleDisconnect}
-                  className="rounded-xl border border-red-200 px-4 py-2 text-sm text-red-600"
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
                 >
                   Disconnect
                 </button>
@@ -148,77 +199,141 @@ export default function Dashboard() {
             </div>
           </section>
         ) : (
-          <section className="rounded-2xl border bg-white p-10 text-center">
-            <Camera className="mx-auto mb-4 text-purple-600" size={45} />
-            <h3 className="text-xl font-bold">Connect Instagram</h3>
-            <p className="my-3 text-sm text-slate-500">
-              Connect your professional Instagram account to get started.
-            </p>
-
-            <button
-              onClick={() => window.location.href = `${API_URL}/instagram/connect`}
-              className="rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white"
-            >
-              Connect Instagram
-            </button>
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-violet-800 via-violet-700 to-fuchsia-700 p-7 text-white shadow-xl shadow-violet-900/10 sm:p-10">
+            <div
+              aria-hidden="true"
+              className="absolute -right-16 -top-28 h-72 w-72 rounded-full bg-fuchsia-300/20 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-indigo-300/20 blur-3xl"
+            />
+            <div className="relative max-w-2xl">
+              <span className="mb-5 inline-flex rounded-2xl border border-white/15 bg-white/10 p-3.5">
+                <Camera size={25} />
+              </span>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-fuchsia-200">
+                One quick step
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Bring your Instagram into focus.
+              </h2>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-white/75 sm:text-base">
+                Connect your professional account to see your profile details
+                and recent media right here.
+              </p>
+              <button
+                onClick={connectInstagram}
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-violet-800 shadow-lg transition hover:bg-violet-50 focus:outline-none focus:ring-4 focus:ring-white/30"
+              >
+                Connect Instagram
+                <ArrowUpRight size={17} />
+              </button>
+            </div>
           </section>
         )}
 
-        <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-label="Instagram account statistics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Stat
-            icon={<Users size={22} />}
+            icon={<Users size={20} />}
             label="Followers"
             value={profile?.followersCount ?? "—"}
+            detail={profile ? "Instagram audience" : "Connect an account to view"}
           />
           <Stat
-            icon={<Images size={22} />}
-            label="Total Media"
+            icon={<Images size={20} />}
+            label="Total media"
             value={profile?.mediaCount ?? media.length}
+            detail={profile ? "Posts and content" : "Your synced media"}
           />
           <Stat
-            icon={<Camera size={22} />}
-            label="Account Type"
+            icon={<Camera size={20} />}
+            label="Account type"
             value={profile?.accountType || "Not connected"}
+            detail={profile ? "Profile category" : "Professional profile"}
           />
         </section>
 
         <section>
-          <h3 className="mb-4 text-xl font-bold">Recent Media</h3>
+          <div className="mb-5 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-violet-700">Your content</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
+                Recent media
+              </h2>
+            </div>
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500">
+              {media.length} {media.length === 1 ? "item" : "items"}
+            </span>
+          </div>
 
           {media.length === 0 ? (
-            <div className="rounded-xl border bg-white p-8 text-center text-slate-500">
-              No media available. Connect and sync Instagram first.
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
+                <Image size={25} />
+              </span>
+              <h3 className="mt-4 text-base font-semibold text-slate-900">
+                Nothing here just yet
+              </h3>
+              <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">
+                {profile
+                  ? "Sync your account to bring your latest Instagram media into your workspace."
+                  : "Connect Instagram to see your latest posts in this space."}
+              </p>
+              {profile && (
+                <button
+                  onClick={() => sync().unwrap().catch(() => alert("Sync failed"))}
+                  disabled={syncing}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-700 transition hover:bg-violet-100 focus:outline-none focus:ring-4 focus:ring-violet-500/15 disabled:opacity-60"
+                >
+                  <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
+                  {syncing ? "Syncing..." : "Sync your media"}
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {media.slice(0, 8).map((item) => (
-                <div
+                <article
                   key={item.instagramMediaId || item._id}
-                  className="overflow-hidden rounded-xl border bg-white"
+                  className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/[0.07]"
                 >
-                  <img
-                    src={item.thumbnailUrl || item.mediaUrl}
-                    alt={item.caption || "Instagram post"}
-                    className="aspect-square w-full object-cover"
-                  />
-
-                  <div className="flex items-center justify-between p-3">
-                    <span className="text-xs text-slate-500">
-                      {item.mediaType}
-                    </span>
-
+                  <div className="relative aspect-square overflow-hidden bg-slate-100">
+                    <img
+                      src={item.thumbnailUrl || item.mediaUrl}
+                      alt={item.caption || "Instagram post"}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
                     {item.permalink && (
                       <a
                         href={item.permalink}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-purple-600"
+                        aria-label="Open Instagram post"
+                        className="absolute right-3 top-3 rounded-lg bg-white/90 p-2 text-slate-700 opacity-0 shadow-sm backdrop-blur transition hover:bg-white group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
                       >
                         <ExternalLink size={16} />
                       </a>
                     )}
                   </div>
-                </div>
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-3">
+                    <p className="truncate text-xs font-medium text-slate-700">
+                      {item.mediaType || "Instagram media"}
+                    </p>
+                    {item.permalink && (
+                      <a
+                        href={item.permalink}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="View Instagram post"
+                        className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 sm:hidden"
+                      >
+                        <ExternalLink size={15} />
+                      </a>
+                    )}
+                  </div>
+                </article>
               ))}
             </div>
           )}
@@ -228,14 +343,22 @@ export default function Dashboard() {
   );
 }
 
-function Stat({ icon, label, value }) {
+function Stat({ icon, label, value, detail }) {
   return (
-    <div className="rounded-2xl border bg-white p-6">
-      <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-        {icon}
+    <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-900/[0.02] transition hover:shadow-md sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-100">
+          {icon}
+        </span>
+        <span className="rounded-full bg-slate-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Instagram
+        </span>
       </div>
-      <p className="text-sm text-slate-500">{label}</p>
-      <h3 className="mt-2 text-2xl font-bold">{value}</h3>
-    </div>
+      <p className="mt-5 text-sm font-medium text-slate-500">{label}</p>
+      <p className="mt-1 truncate text-2xl font-semibold tracking-tight text-slate-950">
+        {value}
+      </p>
+      <p className="mt-1 text-xs text-slate-400">{detail}</p>
+    </article>
   );
 }
