@@ -12,10 +12,10 @@ import {
   Users,
 } from "lucide-react";
 
-import { API_BASE_URL } from "../api/baseApi";
 import { useGetMeQuery, useLogoutMutation } from "../api/authApi";
 
 import {
+  useLazyGetConnectUrlQuery,
   useGetProfileQuery,
   useGetMediaQuery,
   useSyncInstagramMutation,
@@ -32,6 +32,7 @@ export default function Dashboard() {
 
   const { data: mediaData } = useGetMediaQuery();
 
+  const [getConnectUrl] = useLazyGetConnectUrlQuery();
   const [sync, { isLoading: syncing }] = useSyncInstagramMutation();
   const [disconnect] = useDisconnectInstagramMutation();
   const [logout] = useLogoutMutation();
@@ -74,8 +75,16 @@ export default function Dashboard() {
     }
   };
 
-  const connectInstagram = () => {
-    window.location.href = `${API_BASE_URL}/instagram/connect`;
+  const connectInstagram = async () => {
+    try {
+      const { url } = await getConnectUrl().unwrap();
+      if (!url) {
+        throw new Error("Instagram URL missing");
+      }
+      window.location.href = url;
+    } catch (error) {
+      alert(error?.data?.message || "Unable to connect Instagram");
+    }
   };
 
   if (userLoading || profileLoading) {

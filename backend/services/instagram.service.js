@@ -1,17 +1,45 @@
-
 import axios from "axios";
 
-const AUTHORIZE_URL =
-  "https://www.instagram.com/oauth/authorize";
+const IG_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize";
+const IG_TOKEN_URL = "https://api.instagram.com/oauth/access_token";
+const IG_GRAPH_URL = "https://graph.instagram.com";
 
-const TOKEN_URL =
-  "https://api.instagram.com/oauth/access_token";
+const FB_GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v22.0";
+const FB_AUTHORIZE_URL = `https://www.facebook.com/${FB_GRAPH_VERSION}/dialog/oauth`;
+const FB_GRAPH_URL = `https://graph.facebook.com/${FB_GRAPH_VERSION}`;
 
-const GRAPH_URL =
-  "https://graph.instagram.com";
+const MEDIA_FIELDS = [
+  "id",
+  "caption",
+  "media_type",
+  "media_url",
+  "thumbnail_url",
+  "permalink",
+  "timestamp",
+].join(",");
+
+export const isUnifiedLogin = () => Boolean(process.env.INSTAGRAM_CONFIG_ID);
 
 // Generate authorization URL
 export const getInstagramAuthUrl = (state) => {
+  if (!process.env.INSTAGRAM_APP_ID || !process.env.INSTAGRAM_REDIRECT_URI) {
+    throw new Error("Instagram OAuth environment variables are missing");
+  }
+
+  if (isUnifiedLogin()) {
+    const params = new URLSearchParams({
+      client_id: process.env.INSTAGRAM_APP_ID,
+      config_id: process.env.INSTAGRAM_CONFIG_ID,
+      redirect_uri: process.env.INSTAGRAM_REDIRECT_URI,
+      response_type: "code",
+      override_default_response_type: "true",
+      state,
+      prompt: "login",
+    });
+
+    return `${FB_AUTHORIZE_URL}?${params.toString()}`;
+  }
+
   const params = new URLSearchParams({
     client_id: process.env.INSTAGRAM_APP_ID,
     redirect_uri: process.env.INSTAGRAM_REDIRECT_URI,
@@ -20,10 +48,10 @@ export const getInstagramAuthUrl = (state) => {
     state,
   });
 
-  return `${AUTHORIZE_URL}?${params.toString()}`;
+  return `${IG_AUTHORIZE_URL}?${params.toString()}`;
 };
 
-// Exchange code for short-lived token
+// Exchange code for short-lived token (Instagram Login)
 export const getShortLivedToken = async (code) => {
   const body = new URLSearchParams({
     client_id: process.env.INSTAGRAM_APP_ID,
@@ -33,81 +61,194 @@ export const getShortLivedToken = async (code) => {
     code,
   });
 
-  const { data } = await axios.post(
-    TOKEN_URL,
-    body.toString(),
-    {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-    }
-  );
+  const { data } = await axios.post(IG_TOKEN_URL, body.toString(), {
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+  });
 
   return data;
 };
 
-// Exchange for long-lived token
+// Exchange for long-lived token (Instagram Login)
 export const getLongLivedToken = async (shortToken) => {
-  const { data } = await axios.get(
-    `${GRAPH_URL}/access_token`,
-    {
-      params: {
-        grant_type: "ig_exchange_token",
-        client_secret: process.env.INSTAGRAM_APP_SECRET,
-        access_token: shortToken,
-      },
-    }
-  );
+  const { data } = await axios.get(`${IG_GRAPH_URL}/access_token`, {
+    params: {
+      grant_type: "ig_exchange_token",
+      client_secret: process.env.INSTAGRAM_APP_SECRET,
+      access_token: shortToken,
+    },
+  });
 
   return data;
 };
 
-// Refresh long-lived token
-export const refreshInstagramToken = async (token) => {
-  const { data } = await axios.get(
-    `${GRAPH_URL}/refresh_access_token`,
-    {
+// Exchange OAuth code for access token (Unified Login or Instagram Login)
+export const exchangeInstagramCode = async (code) => {
+  if (isUnifiedLogin()) {
+    const { data } = await axios.get(`${FB_GRAPH_URL}/oauth/access_token`, {
       params: {
-        grant_type: "ig_refresh_token",
+        client_id: process.env.INSTAGRAM_APP_ID,
+        client_secret: process.env.INSTAGRAM_APP_SECRET,
+        redirect_uri: process.env.INSTAGRAM_REDIRECT_URI,
+        code,
+      },
+    });
+
+    return {
+      accessToken: data.access_token,
+      expiresIn: data.expires_in ?? null,
+      fallbackUserId: null,
+    };
+  }
+
+  const shortToken = await getShortLivedToken(code);
+  const longToken = await getLongLivedToken(shortToken.access_token);
+
+  return {
+    accessToken: longToken.access_token,
+    expiresIn: longToken.expires_in ?? null,
+    fallbackUserId: shortToken.user_id ? String(shortToken.user_id) : null,
+  };
+};
+
+// Refresh long-lived token (Instagram Login)
+export const refreshInstagramToken = async (token) => {
+  const { data } = await axios.get(`${IG_GRAPH_URL}/refresh_access_token`, {
+    params: {
+      grant_type: "ig_refresh_token",
+      access_token: token,
+    },
+  });
+
+  return data;
+};
+
+// Discover shared Instagram account ID for Unified Login SUAT tokens
+const discoverUnifiedIgAccountId = async (token) => {
+  try {
+    const { data } = await axios.get(
+      `${FB_GRAPH_URL}/me/assigned_instagram_accounts`,
+      {
+        params: {
+          fields: "id,username",
+          access_token: token,
+        },
+      }
+    );
+
+    if (data?.data?.length) {
+      return data.data[0].id;
+    }
+  } catch {
+    // Fall through to Page / Business discovery
+  }
+
+  try {
+    const { data } = await axios.get(`${FB_GRAPH_URL}/me/accounts`, {
+      params: {
+        fields: "instagram_business_account{id}",
         access_token: token,
       },
-    }
-  );
+    });
 
-  return data;
+    const pageWithIg = data?.data?.find(
+      (page) => page.instagram_business_account?.id
+    );
+    if (pageWithIg) {
+      return pageWithIg.instagram_business_account.id;
+    }
+  } catch {
+    // Fall through to Business discovery
+  }
+
+  try {
+    const { data: bizRes } = await axios.get(`${FB_GRAPH_URL}/me/businesses`, {
+      params: { access_token: token },
+    });
+
+    for (const biz of bizRes?.data || []) {
+      for (const edge of [
+        "instagram_business_accounts",
+        "instagram_accounts",
+      ]) {
+        try {
+          const { data: igRes } = await axios.get(
+            `${FB_GRAPH_URL}/${biz.id}/${edge}`,
+            {
+              params: {
+                fields: "id",
+                access_token: token,
+              },
+            }
+          );
+
+          if (igRes?.data?.length) {
+            return igRes.data[0].id;
+          }
+        } catch {
+          // Try next edge
+        }
+      }
+    }
+  } catch {
+    // No business portfolio access
+  }
+
+  throw new Error(
+    "No Instagram professional account was shared with this authorization"
+  );
 };
 
 // Get Instagram profile
-export const getInstagramProfile = async (token) => {
-  const { data } = await axios.get(
-    `${GRAPH_URL}/me`,
-    {
+export const getInstagramProfile = async (token, instagramUserId = null) => {
+  if (isUnifiedLogin()) {
+    const igId = instagramUserId || (await discoverUnifiedIgAccountId(token));
+
+    const { data } = await axios.get(`${FB_GRAPH_URL}/${igId}`, {
       params: {
-        fields: "user_id,username,account_type,media_count",
+        fields:
+          "id,username,name,profile_picture_url,followers_count,media_count",
         access_token: token,
       },
-    }
-  );
+    });
+
+    return {
+      user_id: data.id,
+      username: data.username || "",
+      profile_picture_url: data.profile_picture_url || "",
+      account_type: "BUSINESS",
+      media_count: data.media_count ?? 0,
+      followers_count: data.followers_count ?? null,
+    };
+  }
+
+  const { data } = await axios.get(`${IG_GRAPH_URL}/me`, {
+    params: {
+      fields: "user_id,username,account_type,media_count",
+      access_token: token,
+    },
+  });
 
   return data;
 };
 
 // Get Instagram media
-export const getInstagramMedia = async (token, nextUrl = null) => {
-  const url = nextUrl || `${GRAPH_URL}/me/media`;
+export const getInstagramMedia = async (
+  token,
+  nextUrl = null,
+  instagramUserId = null
+) => {
+  const url =
+    nextUrl ||
+    (isUnifiedLogin()
+      ? `${FB_GRAPH_URL}/${instagramUserId}/media`
+      : `${IG_GRAPH_URL}/me/media`);
 
   const { data } = await axios.get(url, {
     ...(!nextUrl && {
       params: {
-        fields: [
-          "id",
-          "caption",
-          "media_type",
-          "media_url",
-          "thumbnail_url",
-          "permalink",
-          "timestamp",
-        ].join(","),
+        fields: MEDIA_FIELDS,
         limit: 25,
         access_token: token,
       },

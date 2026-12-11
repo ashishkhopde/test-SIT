@@ -6,9 +6,9 @@ import InstagramAccount from "../models/instagramAccount.model.js";
 import InstagramMedia from "../models/instagramMedia.model.js";
 
 import {
+  isUnifiedLogin,
   getInstagramAuthUrl,
-  getShortLivedToken,
-  getLongLivedToken,
+  exchangeInstagramCode,
   refreshInstagramToken,
   getInstagramProfile as fetchProfile,
   getInstagramMedia as fetchMedia,
@@ -18,6 +18,12 @@ import {
   encryptToken,
   decryptToken,
 } from "../utils/encryption.js";
+
+// Resolve single frontend redirect URL
+const getFrontendUrl = () => {
+  const raw = process.env.FRONTEND_URL || "http://localhost:5173";
+  return raw.split(",")[0].trim().replace(/\/$/, "");
+};
 
 // Hash OAuth state
 const hashState = (state) => {
@@ -72,6 +78,13 @@ export const connectInstagram = async (req, res) => {
 
     const authUrl = getInstagramAuthUrl(state);
 
+    if (req.query.mode === "json") {
+      return res.status(200).json({
+        success: true,
+        url: authUrl,
+      });
+    }
+
     return res.redirect(authUrl);
   } catch (error) {
     console.error("Connect Instagram:", error.message);
@@ -85,12 +98,14 @@ export const connectInstagram = async (req, res) => {
 
 // INSTAGRAM CALLBACK
 export const instagramCallback = async (req, res) => {
+  const frontendUrl = getFrontendUrl();
+
   try {
     const { code, state, error } = req.query;
 
     if (error) {
       return res.redirect(
-        `${process.env.FRONTEND_URL}/dashboard?instagram=denied`
+        `${frontendUrl}/dashboard?instagram=denied`
       );
     }
 
@@ -119,21 +134,15 @@ export const instagramCallback = async (req, res) => {
       });
     }
 
-    // Get short-lived token
-    const shortToken = await getShortLivedToken(code);
-
-    // Get long-lived token
-    const longToken = await getLongLivedToken(
-      shortToken.access_token
-    );
-
-    const accessToken = longToken.access_token;
+    // Exchange OAuth code for access token
+    const { accessToken, expiresIn, fallbackUserId } =
+      await exchangeInstagramCode(code);
 
     // Fetch Instagram profile
     const profile = await fetchProfile(accessToken);
 
     const instagramUserId =
-      profile.user_id || profile.id || String(shortToken.user_id);
+      profile.user_id || profile.id || fallbackUserId;
 
     if (!instagramUserId) {
       throw new Error("Instagram user ID missing");
@@ -151,13 +160,14 @@ export const instagramCallback = async (req, res) => {
         $set: {
           instagramUserId,
           username: profile.username,
+          profilePictureUrl: profile.profile_picture_url || "",
           accountType: profile.account_type || "",
           mediaCount: profile.media_count || 0,
           followersCount: profile.followers_count ?? null,
           encryptedAccessToken: encryptedToken,
-          tokenExpiresAt: new Date(
-            Date.now() + longToken.expires_in * 1000
-          ),
+          tokenExpiresAt: expiresIn
+            ? new Date(Date.now() + expiresIn * 1000)
+            : null,
           connectedAt: new Date(),
         },
       },
@@ -169,7 +179,11 @@ export const instagramCallback = async (req, res) => {
     );
 
     // Fetch first page of media
-    const mediaResponse = await fetchMedia(accessToken);
+    const mediaResponse = await fetchMedia(
+      accessToken,
+      null,
+      instagramUserId
+    );
 
     await saveMedia(
       mediaResponse.data || [],
@@ -181,7 +195,7 @@ export const instagramCallback = async (req, res) => {
     await account.save();
 
     return res.redirect(
-      `${process.env.FRONTEND_URL}/dashboard?instagram=connected`
+      `${frontendUrl}/dashboard?instagram=connected`
     );
   } catch (error) {
     console.error(
@@ -190,7 +204,7 @@ export const instagramCallback = async (req, res) => {
     );
 
     return res.redirect(
-      `${process.env.FRONTEND_URL}/dashboard?instagram=failed`
+      `${frontendUrl}/dashboard?instagram=failed`
     );
   }
 };
@@ -293,8 +307,9 @@ export const syncInstagram = async (req, res) => {
       account.encryptedAccessToken
     );
 
-    // Refresh token if it is close to expiry
+    // Refresh token if it is close to expiry (Instagram Login flow only)
     if (
+      !isUnifiedLogin() &&
       account.tokenExpiresAt &&
       account.tokenExpiresAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
     ) {
@@ -304,17 +319,19 @@ export const syncInstagram = async (req, res) => {
 
       account.encryptedAccessToken = encryptToken(accessToken);
 
-      account.tokenExpiresAt = new Date(
-        Date.now() + refreshed.expires_in * 1000
-      );
+      account.tokenExpiresAt = refreshed.expires_in
+        ? new Date(Date.now() + refreshed.expires_in * 1000)
+        : null;
     }
 
     const [profile, mediaResponse] = await Promise.all([
-      fetchProfile(accessToken),
-      fetchMedia(accessToken),
+      fetchProfile(accessToken, account.instagramUserId),
+      fetchMedia(accessToken, null, account.instagramUserId),
     ]);
 
     account.username = profile.username;
+    account.profilePictureUrl =
+      profile.profile_picture_url || account.profilePictureUrl || "";
     account.accountType = profile.account_type || "";
     account.mediaCount = profile.media_count || 0;
     account.followersCount = profile.followers_count ?? null;

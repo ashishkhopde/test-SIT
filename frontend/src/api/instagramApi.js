@@ -2,6 +2,10 @@ import { baseApi } from "./baseApi";
 
 export const instagramApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getConnectUrl: builder.query({
+      query: () => "/instagram/connect?mode=json",
+    }),
+
     getProfile: builder.query({
       query: () => "/instagram/profile",
       providesTags: ["Instagram"],
@@ -31,6 +35,7 @@ export const instagramApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useLazyGetConnectUrlQuery,
   useGetProfileQuery,
   useGetMediaQuery,
   useSyncInstagramMutation,
