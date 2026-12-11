@@ -17,6 +17,7 @@ import {
 
 import { useGetMeQuery, useLogoutMutation } from "../api/authApi";
 import { PageLoader } from "../components/PageLoader";
+import { ConfirmPopup, FeedbackPopup } from "../components/PopupModal";
 
 import {
   useLazyGetConnectUrlQuery,
@@ -39,9 +40,12 @@ export default function Dashboard() {
   const [getConnectUrl, { isFetching: connectingInstagram }] =
     useLazyGetConnectUrlQuery();
   const [sync, { isLoading: syncing }] = useSyncInstagramMutation();
-  const [disconnect] = useDisconnectInstagramMutation();
+  const [disconnect, { isLoading: disconnecting }] =
+    useDisconnectInstagramMutation();
   const [logout, { isLoading: loggingOut }] = useLogoutMutation();
   const [mediaFilter, setMediaFilter] = useState("ALL");
+  const [popup, setPopup] = useState(null);
+  const [disconnectConfirmOpen, setDisconnectConfirmOpen] = useState(false);
 
   const user = userData?.user || userData?.data?.user || userData?.data;
   const profile =
@@ -67,13 +71,21 @@ export default function Dashboard() {
     const reason = searchParams.get("reason");
 
     if (status === "connected") {
-      alert("Instagram connected successfully!");
+      setPopup({
+        variant: "success",
+        title: "Instagram connected",
+        message: "Your Instagram profile and posts are now linked to your workspace.",
+      });
     } else if (status === "failed" || status === "denied") {
-      alert(
-        reason
-          ? `Instagram connection failed: ${reason}`
-          : "Instagram connection failed!"
-      );
+      setPopup({
+        variant: "error",
+        title: "Instagram connection failed",
+        message:
+          reason ||
+          (status === "denied"
+            ? "Authorization was cancelled before completing."
+            : "Please check your Instagram permissions and try again."),
+      });
     }
 
     if (status) {
@@ -86,17 +98,53 @@ export default function Dashboard() {
       await logout().unwrap();
       navigate("/login");
     } catch {
-      alert("Logout failed");
+      setPopup({
+        variant: "error",
+        title: "Sign out failed",
+        message: "Unable to end your session right now. Please try again.",
+      });
     }
   };
 
-  const handleDisconnect = async () => {
-    if (!window.confirm("Disconnect Instagram?")) return;
+  const handleSync = async () => {
+    try {
+      const res = await sync().unwrap();
+      const count = res?.data?.mediaSynced;
+      setPopup({
+        variant: "success",
+        title: "Instagram synced",
+        message:
+          typeof count === "number"
+            ? `Synced ${count} ${count === 1 ? "post" : "posts"} from your Instagram account.`
+            : "Your profile and posts are up to date.",
+      });
+    } catch (error) {
+      setPopup({
+        variant: "error",
+        title: "Sync failed",
+        message:
+          error?.data?.message ||
+          "Unable to sync Instagram media right now. Please try again.",
+      });
+    }
+  };
 
+  const confirmDisconnect = async () => {
     try {
       await disconnect().unwrap();
+      setDisconnectConfirmOpen(false);
+      setPopup({
+        variant: "success",
+        title: "Instagram disconnected",
+        message: "Your Instagram account has been removed from this workspace.",
+      });
     } catch {
-      alert("Unable to disconnect Instagram");
+      setDisconnectConfirmOpen(false);
+      setPopup({
+        variant: "error",
+        title: "Unable to disconnect",
+        message: "Could not disconnect your Instagram account. Please try again.",
+      });
     }
   };
 
@@ -108,7 +156,13 @@ export default function Dashboard() {
       }
       window.location.href = url;
     } catch (error) {
-      alert(error?.data?.message || "Unable to connect Instagram");
+      setPopup({
+        variant: "error",
+        title: "Unable to connect Instagram",
+        message:
+          error?.data?.message ||
+          "Could not start Instagram authorization. Please try again.",
+      });
     }
   };
 
@@ -179,7 +233,7 @@ export default function Dashboard() {
           </div>
           {profile && !isError && (
             <button
-              onClick={() => sync().unwrap().catch(() => alert("Sync failed"))}
+              onClick={handleSync}
               disabled={syncing}
               className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition hover:from-violet-800 hover:to-fuchsia-700 focus:outline-none focus:ring-4 focus:ring-violet-500/25 disabled:cursor-not-allowed disabled:opacity-65 sm:self-auto"
             >
@@ -225,7 +279,7 @@ export default function Dashboard() {
                   {connectingInstagram ? "Connecting..." : "Change account"}
                 </button>
                 <button
-                  onClick={handleDisconnect}
+                  onClick={() => setDisconnectConfirmOpen(true)}
                   className="rounded-xl px-4 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-4 focus:ring-rose-500/15"
                 >
                   Disconnect
@@ -375,7 +429,7 @@ export default function Dashboard() {
               </p>
               {profile && (
                 <button
-                  onClick={() => sync().unwrap().catch(() => alert("Sync failed"))}
+                  onClick={handleSync}
                   disabled={syncing}
                   className="mt-5 inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-700 transition hover:bg-violet-100 focus:outline-none focus:ring-4 focus:ring-violet-500/15 disabled:opacity-60"
                 >
@@ -406,6 +460,17 @@ export default function Dashboard() {
           )}
         </section>
       </main>
+
+      <FeedbackPopup popup={popup} onClose={() => setPopup(null)} />
+      <ConfirmPopup
+        open={disconnectConfirmOpen}
+        title="Disconnect Instagram?"
+        message="This will unlink your Instagram profile and remove synced posts from your workspace. You can reconnect anytime."
+        confirmLabel={disconnecting ? "Disconnecting..." : "Yes, disconnect"}
+        loading={disconnecting}
+        onConfirm={confirmDisconnect}
+        onCancel={() => setDisconnectConfirmOpen(false)}
+      />
     </div>
   );
 }
