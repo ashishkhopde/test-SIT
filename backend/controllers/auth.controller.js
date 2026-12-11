@@ -3,17 +3,22 @@ import jwt from 'jsonwebtoken';
 import User from '../models/user.model.js';
 import { generateToken, hashToken } from '../utils/token.js';
 
+const isProduction =
+    process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+
+const baseCookieOptions = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+};
+
 const setAuthCookies = (res, accessToken, refreshToken) => {
     res.cookie('accessToken', accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'none',
+        ...baseCookieOptions,
         maxAge: 15 * 60 * 1000,
     });
     res.cookie('refreshToken', refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'none',
+        ...baseCookieOptions,
         maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 };
@@ -119,7 +124,7 @@ export const logout = async (req, res) => {
     user.refreshTokenHash = null;
     await user.save();
 
-    res.clearCookie('accessToken');
-    res.clearCookie('refreshToken');
+    res.clearCookie('accessToken', baseCookieOptions);
+    res.clearCookie('refreshToken', baseCookieOptions);
     res.status(200).json({ message: 'Logout successful' });
 }

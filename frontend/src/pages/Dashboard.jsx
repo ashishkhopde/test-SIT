@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { API_BASE_URL } from "../api/baseApi";
 import { useGetMeQuery, useLogoutMutation } from "../api/authApi";
 
 import {
@@ -20,8 +21,6 @@ import {
   useSyncInstagramMutation,
   useDisconnectInstagramMutation,
 } from "../api/instagramApi";
-
-const API_URL = "http://localhost:5000/api";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -76,7 +75,7 @@ export default function Dashboard() {
   };
 
   const connectInstagram = () => {
-    window.location.href = `${API_URL}/instagram/connect`;
+    window.location.href = `${API_BASE_URL}/instagram/connect`;
   };
 
   if (userLoading || profileLoading) {
