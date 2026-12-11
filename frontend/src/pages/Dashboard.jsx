@@ -44,11 +44,16 @@ export default function Dashboard() {
 
   useEffect(() => {
     const status = searchParams.get("instagram");
+    const reason = searchParams.get("reason");
 
     if (status === "connected") {
       alert("Instagram connected successfully!");
     } else if (status === "failed" || status === "denied") {
-      alert("Instagram connection failed!");
+      alert(
+        reason
+          ? `Instagram connection failed: ${reason}`
+          : "Instagram connection failed!"
+      );
     }
 
     if (status) {

@@ -126,6 +126,33 @@ export const refreshInstagramToken = async (token) => {
 
 // Discover shared Instagram account ID for Unified Login SUAT tokens
 const discoverUnifiedIgAccountId = async (token) => {
+  const discoveryErrors = [];
+
+  const tryBusinessEdges = async (businessId) => {
+    for (const edge of ["instagram_business_accounts", "instagram_accounts"]) {
+      try {
+        const { data: igRes } = await axios.get(
+          `${FB_GRAPH_URL}/${businessId}/${edge}`,
+          {
+            params: {
+              fields: "id",
+              access_token: token,
+            },
+          }
+        );
+
+        if (igRes?.data?.length) {
+          return igRes.data[0].id;
+        }
+      } catch (err) {
+        discoveryErrors.push(
+          `${businessId}/${edge}: ${err.response?.data?.error?.message || err.message}`
+        );
+      }
+    }
+    return null;
+  };
+
   try {
     const { data } = await axios.get(
       `${FB_GRAPH_URL}/me/assigned_instagram_accounts`,
@@ -140,8 +167,28 @@ const discoverUnifiedIgAccountId = async (token) => {
     if (data?.data?.length) {
       return data.data[0].id;
     }
-  } catch {
-    // Fall through to Page / Business discovery
+  } catch (err) {
+    discoveryErrors.push(
+      `me/assigned_instagram_accounts: ${err.response?.data?.error?.message || err.message}`
+    );
+  }
+
+  try {
+    const { data: meData } = await axios.get(`${FB_GRAPH_URL}/me`, {
+      params: {
+        fields: "client_business_id",
+        access_token: token,
+      },
+    });
+
+    if (meData?.client_business_id) {
+      const igId = await tryBusinessEdges(meData.client_business_id);
+      if (igId) return igId;
+    }
+  } catch (err) {
+    discoveryErrors.push(
+      `me?fields=client_business_id: ${err.response?.data?.error?.message || err.message}`
+    );
   }
 
   try {
@@ -158,8 +205,10 @@ const discoverUnifiedIgAccountId = async (token) => {
     if (pageWithIg) {
       return pageWithIg.instagram_business_account.id;
     }
-  } catch {
-    // Fall through to Business discovery
+  } catch (err) {
+    discoveryErrors.push(
+      `me/accounts: ${err.response?.data?.error?.message || err.message}`
+    );
   }
 
   try {
@@ -168,35 +217,17 @@ const discoverUnifiedIgAccountId = async (token) => {
     });
 
     for (const biz of bizRes?.data || []) {
-      for (const edge of [
-        "instagram_business_accounts",
-        "instagram_accounts",
-      ]) {
-        try {
-          const { data: igRes } = await axios.get(
-            `${FB_GRAPH_URL}/${biz.id}/${edge}`,
-            {
-              params: {
-                fields: "id",
-                access_token: token,
-              },
-            }
-          );
-
-          if (igRes?.data?.length) {
-            return igRes.data[0].id;
-          }
-        } catch {
-          // Try next edge
-        }
-      }
+      const igId = await tryBusinessEdges(biz.id);
+      if (igId) return igId;
     }
-  } catch {
-    // No business portfolio access
+  } catch (err) {
+    discoveryErrors.push(
+      `me/businesses: ${err.response?.data?.error?.message || err.message}`
+    );
   }
 
   throw new Error(
-    "No Instagram professional account was shared with this authorization"
+    `No Instagram professional account found (${discoveryErrors.join("; ") || "none shared during login"})`
   );
 };
 
@@ -205,13 +236,23 @@ export const getInstagramProfile = async (token, instagramUserId = null) => {
   if (isUnifiedLogin()) {
     const igId = instagramUserId || (await discoverUnifiedIgAccountId(token));
 
-    const { data } = await axios.get(`${FB_GRAPH_URL}/${igId}`, {
-      params: {
-        fields:
-          "id,username,name,profile_picture_url,followers_count,media_count",
-        access_token: token,
-      },
-    });
+    let data;
+    try {
+      ({ data } = await axios.get(`${FB_GRAPH_URL}/${igId}`, {
+        params: {
+          fields:
+            "id,username,name,profile_picture_url,followers_count,media_count",
+          access_token: token,
+        },
+      }));
+    } catch {
+      ({ data } = await axios.get(`${FB_GRAPH_URL}/${igId}`, {
+        params: {
+          fields: "id,username,media_count",
+          access_token: token,
+        },
+      }));
+    }
 
     return {
       user_id: data.id,

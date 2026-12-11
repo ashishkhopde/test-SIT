@@ -198,13 +198,20 @@ export const instagramCallback = async (req, res) => {
       `${frontendUrl}/dashboard?instagram=connected`
     );
   } catch (error) {
+    const reason =
+      error.response?.data?.error?.message ||
+      error.response?.data?.error_description ||
+      error.response?.data?.message ||
+      error.message ||
+      "Unknown error";
+
     console.error(
       "Instagram Callback:",
       error.response?.data || error.message
     );
 
     return res.redirect(
-      `${frontendUrl}/dashboard?instagram=failed`
+      `${frontendUrl}/dashboard?instagram=failed&reason=${encodeURIComponent(reason)}`
     );
   }
 };
