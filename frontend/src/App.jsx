@@ -7,9 +7,9 @@ import Dashboard from "./pages/Dashboard";
 import { useGetMeQuery } from "./api/authApi";
 
 function ProtectedRoute({ children }) {
-  const { data, isLoading, isError } = useGetMeQuery();
+  const { data, isLoading, isFetching, isError } = useGetMeQuery();
 
-  if (isLoading) return <p className="p-10">Loading...</p>;
+  if (isLoading || isFetching) return <p className="p-10">Loading...</p>;
 
   if (isError || !data) {
     return <Navigate to="/login" replace />;

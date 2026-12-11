@@ -28,7 +28,7 @@ export default function Login() {
 
     try {
       await login({ ...form, email: form.email.trim() }).unwrap();
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       setErrorMessage(error?.data?.message || "Login failed. Please try again.");
     }

@@ -12,7 +12,7 @@ export const instagramApi = baseApi.injectEndpoints({
     }),
 
     getMedia: builder.query({
-      query: () => "/instagram/media?page=1&limit=20",
+      query: () => "/instagram/media?limit=all",
       providesTags: ["Media"],
     }),
 

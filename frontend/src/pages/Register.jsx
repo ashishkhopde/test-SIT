@@ -40,7 +40,7 @@ export default function Register() {
         email: form.email.trim(),
         password: form.password,
       }).unwrap();
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       setErrorMessage(
         error?.data?.message || "Registration failed. Please try again."

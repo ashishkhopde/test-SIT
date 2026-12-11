@@ -8,6 +8,7 @@ export const authApi = baseApi.injectEndpoints({
         method: "POST",
         body: data,
       }),
+      invalidatesTags: ["User", "Instagram", "Media"],
     }),
 
     login: builder.mutation({
@@ -16,6 +17,7 @@ export const authApi = baseApi.injectEndpoints({
         method: "POST",
         body: data,
       }),
+      invalidatesTags: ["User", "Instagram", "Media"],
     }),
 
     logout: builder.mutation({
@@ -23,10 +25,20 @@ export const authApi = baseApi.injectEndpoints({
         url: "/auth/logout",
         method: "POST",
       }),
+      invalidatesTags: ["User", "Instagram", "Media"],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(baseApi.util.resetApiState());
+        } catch {
+          // Handled by caller
+        }
+      },
     }),
 
     getMe: builder.query({
       query: () => "/auth/me",
+      providesTags: ["User"],
     }),
   }),
 });

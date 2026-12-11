@@ -1,12 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
+  Calendar,
   Camera,
   Check,
   ExternalLink,
+  Film,
   Image,
   Images,
+  Layers,
   LogOut,
   RefreshCw,
   Users,
@@ -36,11 +39,20 @@ export default function Dashboard() {
   const [sync, { isLoading: syncing }] = useSyncInstagramMutation();
   const [disconnect] = useDisconnectInstagramMutation();
   const [logout] = useLogoutMutation();
+  const [mediaFilter, setMediaFilter] = useState("ALL");
 
   const user = userData?.user || userData?.data?.user || userData?.data;
   const profile =
     profileData?.account || profileData?.data?.account || profileData?.data;
-  const media = mediaData?.media || mediaData?.data?.media || [];
+  const media = useMemo(
+    () => mediaData?.media || mediaData?.data?.media || [],
+    [mediaData]
+  );
+
+  const filteredMedia = useMemo(() => {
+    if (mediaFilter === "ALL") return media;
+    return media.filter((item) => item.mediaType === mediaFilter);
+  }, [media, mediaFilter]);
 
   useEffect(() => {
     const status = searchParams.get("instagram");
@@ -268,16 +280,46 @@ export default function Dashboard() {
         </section>
 
         <section>
-          <div className="mb-5 flex items-end justify-between gap-4">
+          <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-sm font-semibold text-violet-700">Your content</p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
-                Recent media
-              </h2>
+              <div className="mt-1 flex items-center gap-3">
+                <h2 className="text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
+                  Recent media
+                </h2>
+                <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-500">
+                  {filteredMedia.length}{" "}
+                  {filteredMedia.length === 1 ? "item" : "items"}
+                </span>
+              </div>
             </div>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500">
-              {media.length} {media.length === 1 ? "item" : "items"}
-            </span>
+
+            {media.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1 shadow-sm">
+                {[
+                  { key: "ALL", label: "All" },
+                  { key: "IMAGE", label: "Photos" },
+                  { key: "VIDEO", label: "Reels & Video" },
+                  // { key: "CAROUSEL_ALBUM", label: "Carousels" },
+                ].map((tab) => {
+                  const active = mediaFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setMediaFilter(tab.key)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "bg-gradient-to-r from-violet-700 to-fuchsia-600 text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {media.length === 0 ? (
@@ -304,55 +346,139 @@ export default function Dashboard() {
                 </button>
               )}
             </div>
+          ) : filteredMedia.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+              <p className="text-sm font-medium text-slate-600">
+                No posts match this filter yet.
+              </p>
+              <button
+                type="button"
+                onClick={() => setMediaFilter("ALL")}
+                className="mt-3 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-50"
+              >
+                Show all posts
+              </button>
+            </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {media.slice(0, 8).map((item) => (
-                <article
-                  key={item.instagramMediaId || item._id}
-                  className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/[0.07]"
-                >
-                  <div className="relative aspect-square overflow-hidden bg-slate-100">
-                    <img
-                      src={item.thumbnailUrl || item.mediaUrl}
-                      alt={item.caption || "Instagram post"}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                    {item.permalink && (
-                      <a
-                        href={item.permalink}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Open Instagram post"
-                        className="absolute right-3 top-3 rounded-lg bg-white/90 p-2 text-slate-700 opacity-0 shadow-sm backdrop-blur transition hover:bg-white group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                      >
-                        <ExternalLink size={16} />
-                      </a>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-3">
-                    <p className="truncate text-xs font-medium text-slate-700">
-                      {item.mediaType || "Instagram media"}
-                    </p>
-                    {item.permalink && (
-                      <a
-                        href={item.permalink}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="View Instagram post"
-                        className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 sm:hidden"
-                      >
-                        <ExternalLink size={15} />
-                      </a>
-                    )}
-                  </div>
-                </article>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filteredMedia.map((item) => (
+                <MediaCard key={item.instagramMediaId || item._id} item={item} />
               ))}
             </div>
           )}
         </section>
       </main>
     </div>
+  );
+}
+
+function MediaCard({ item }) {
+  const [previewFailed, setPreviewFailed] = useState(false);
+
+  const previewSrc = item.thumbnailUrl || item.mediaUrl;
+  const isVideoOnly =
+    item.mediaType === "VIDEO" && !item.thumbnailUrl && Boolean(item.mediaUrl);
+
+  const typeMeta =
+    item.mediaType === "VIDEO"
+      ? { label: "Reel / Video", Icon: Film }
+      : item.mediaType === "CAROUSEL_ALBUM"
+      ? { label: "Carousel", Icon: Layers }
+      : { label: "Photo", Icon: Image };
+
+  const TypeIcon = typeMeta.Icon;
+
+  const formattedDate = item.timestamp
+    ? new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(new Date(item.timestamp))
+    : "Recent";
+
+  return (
+    <article className="group flex flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03] transition duration-200 hover:-translate-y-1 hover:border-violet-200/80 hover:shadow-xl hover:shadow-violet-950/[0.08]">
+      <div className="relative aspect-[4/5] overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200">
+        {!previewFailed && isVideoOnly ? (
+          <video
+            src={item.mediaUrl}
+            muted
+            playsInline
+            preload="metadata"
+            onError={() => setPreviewFailed(true)}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : !previewFailed && previewSrc ? (
+          <img
+            src={previewSrc}
+            alt={item.caption || "Instagram post"}
+            loading="lazy"
+            onError={() => setPreviewFailed(true)}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-violet-50 to-fuchsia-50 px-4 text-center text-violet-700">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm ring-1 ring-violet-100">
+              <TypeIcon size={22} />
+            </span>
+            <span className="text-xs font-medium text-slate-600">
+              Preview unavailable
+            </span>
+          </div>
+        )}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/45 via-slate-950/10 to-transparent opacity-0 transition duration-300 group-hover:opacity-100"
+        />
+
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+          <TypeIcon size={12} />
+          {typeMeta.label}
+        </span>
+
+        {item.permalink && (
+          <a
+            href={item.permalink}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open Instagram post"
+            className="absolute right-3 top-3 rounded-full bg-white/95 p-2 text-slate-700 shadow-md backdrop-blur transition hover:bg-white hover:text-violet-700 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-violet-500 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <ExternalLink size={15} />
+          </a>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between p-4">
+        <p
+          className={`line-clamp-2 text-sm leading-5 ${
+            item.caption ? "text-slate-700" : "italic text-slate-400"
+          }`}
+        >
+          {item.caption || "No caption provided"}
+        </p>
+
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
+            <Calendar size={13} className="text-slate-400" />
+            {formattedDate}
+          </span>
+
+          {item.permalink && (
+            <a
+              href={item.permalink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-violet-700 transition hover:text-fuchsia-700"
+            >
+              View post
+              <ArrowUpRight size={14} />
+            </a>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
 

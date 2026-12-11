@@ -110,21 +110,20 @@ export const refresh = async (req, res) => {
 };
 
 export const logout = async (req, res) => {
-    const { refreshToken } = req.cookies;
-    if (!refreshToken) {
-        return res.status(400).json({ message: 'Refresh token is required' });
+    try {
+        const { refreshToken } = req.cookies;
+        if (refreshToken) {
+            const hashedToken = hashToken(refreshToken);
+            await User.updateOne(
+                { refreshTokenHash: hashedToken },
+                { $set: { refreshTokenHash: null } }
+            );
+        }
+
+        res.clearCookie('accessToken', baseCookieOptions);
+        res.clearCookie('refreshToken', baseCookieOptions);
+        return res.status(200).json({ message: 'Logout successful' });
+    } catch (error) {
+        return res.status(500).json({ message: 'Error logging out' });
     }
-
-    const hashedToken = hashToken(refreshToken);
-    const user = await User.findOne({ refreshTokenHash: hashedToken });
-    if (!user) {
-        return res.status(400).json({ message: 'Invalid refresh token' });
-    }
-
-    user.refreshTokenHash = null;
-    await user.save();
-
-    res.clearCookie('accessToken', baseCookieOptions);
-    res.clearCookie('refreshToken', baseCookieOptions);
-    res.status(200).json({ message: 'Logout successful' });
-}
+};

@@ -11,7 +11,7 @@ import {
   exchangeInstagramCode,
   refreshInstagramToken,
   getInstagramProfile as fetchProfile,
-  getInstagramMedia as fetchMedia,
+  getAllInstagramMedia as fetchAllMedia,
 } from "../services/instagram.service.js";
 
 import {
@@ -178,18 +178,10 @@ export const instagramCallback = async (req, res) => {
       }
     );
 
-    // Fetch first page of media
-    const mediaResponse = await fetchMedia(
-      accessToken,
-      null,
-      instagramUserId
-    );
+    // Fetch all pages of media
+    const allMedia = await fetchAllMedia(accessToken, instagramUserId);
 
-    await saveMedia(
-      mediaResponse.data || [],
-      account,
-      oauthState.userId
-    );
+    await saveMedia(allMedia, account, oauthState.userId);
 
     account.lastSyncedAt = new Date();
     await account.save();
@@ -245,11 +237,11 @@ export const getProfile = async (req, res) => {
 // GET INSTAGRAM MEDIA
 export const getMedia = async (req, res) => {
   try {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(
-      50,
-      Math.max(1, Number(req.query.limit) || 20)
-    );
+    const fetchAll = req.query.limit === "all";
+    const page = fetchAll ? 1 : Math.max(1, Number(req.query.page) || 1);
+    const limit = fetchAll
+      ? 0
+      : Math.min(200, Math.max(1, Number(req.query.limit) || 50));
 
     const account = await InstagramAccount.findOne({
       userId: req.user.id,
@@ -267,12 +259,13 @@ export const getMedia = async (req, res) => {
       instagramAccountId: account._id,
     };
 
-    const [media, total] = await Promise.all([
-      InstagramMedia.find(filter)
-        .sort({ timestamp: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
+    const mediaQuery = InstagramMedia.find(filter).sort({ timestamp: -1 });
+    if (!fetchAll) {
+      mediaQuery.skip((page - 1) * limit).limit(limit);
+    }
 
+    const [media, total] = await Promise.all([
+      mediaQuery,
       InstagramMedia.countDocuments(filter),
     ]);
 
@@ -282,9 +275,9 @@ export const getMedia = async (req, res) => {
         media,
         pagination: {
           page,
-          limit,
+          limit: fetchAll ? total : limit,
           total,
-          totalPages: Math.ceil(total / limit),
+          totalPages: fetchAll ? 1 : Math.ceil(total / limit),
         },
       },
     });
@@ -331,9 +324,9 @@ export const syncInstagram = async (req, res) => {
         : null;
     }
 
-    const [profile, mediaResponse] = await Promise.all([
+    const [profile, allMedia] = await Promise.all([
       fetchProfile(accessToken, account.instagramUserId),
-      fetchMedia(accessToken, null, account.instagramUserId),
+      fetchAllMedia(accessToken, account.instagramUserId),
     ]);
 
     account.username = profile.username;
@@ -346,18 +339,14 @@ export const syncInstagram = async (req, res) => {
 
     await account.save();
 
-    await saveMedia(
-      mediaResponse.data || [],
-      account,
-      req.user.id
-    );
+    await saveMedia(allMedia, account, req.user.id);
 
     return res.status(200).json({
       success: true,
       message: "Instagram data synchronized",
       data: {
         username: account.username,
-        mediaSynced: (mediaResponse.data || []).length,
+        mediaSynced: allMedia.length,
         lastSyncedAt: account.lastSyncedAt,
       },
     });

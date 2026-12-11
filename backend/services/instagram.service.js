@@ -274,6 +274,20 @@ export const getInstagramProfile = async (token, instagramUserId = null) => {
   return data;
 };
 
+const fetchMediaPage = async (token, url, isInitialRequest) => {
+  const { data } = await axios.get(url, {
+    ...(isInitialRequest && {
+      params: {
+        fields: MEDIA_FIELDS,
+        limit: 50,
+        access_token: token,
+      },
+    }),
+  });
+
+  return data;
+};
+
 // Get Instagram media
 export const getInstagramMedia = async (
   token,
@@ -286,15 +300,63 @@ export const getInstagramMedia = async (
       ? `${FB_GRAPH_URL}/${instagramUserId}/media`
       : `${IG_GRAPH_URL}/me/media`);
 
-  const { data } = await axios.get(url, {
-    ...(!nextUrl && {
-      params: {
-        fields: MEDIA_FIELDS,
-        limit: 25,
-        access_token: token,
-      },
-    }),
-  });
+  return fetchMediaPage(token, url, !nextUrl);
+};
 
-  return data;
+// Fetch all pages for a single Graph media edge
+const fetchAllPagesFromEdge = async (token, startUrl) => {
+  const items = [];
+  const seenUrls = new Set();
+  let currentUrl = startUrl;
+  let isInitialRequest = true;
+  let pageCount = 0;
+  const maxPages = 100;
+
+  while (pageCount < maxPages) {
+    const response = await fetchMediaPage(token, currentUrl, isInitialRequest);
+    items.push(...(response?.data || []));
+
+    const upcomingUrl = response?.paging?.next || null;
+    if (!upcomingUrl || seenUrls.has(upcomingUrl)) {
+      break;
+    }
+
+    seenUrls.add(upcomingUrl);
+    currentUrl = upcomingUrl;
+    isInitialRequest = false;
+    pageCount += 1;
+  }
+
+  return items;
+};
+
+// Fetch all Instagram media pages (owned posts + accepted collab posts)
+export const getAllInstagramMedia = async (token, instagramUserId = null) => {
+  const mediaStartUrl = isUnifiedLogin()
+    ? `${FB_GRAPH_URL}/${instagramUserId}/media`
+    : `${IG_GRAPH_URL}/me/media`;
+
+  const ownedMedia = await fetchAllPagesFromEdge(token, mediaStartUrl);
+  const mediaById = new Map(ownedMedia.map((item) => [item.id, item]));
+
+  if (isUnifiedLogin() && instagramUserId) {
+    try {
+      const collabMedia = await fetchAllPagesFromEdge(
+        token,
+        `${FB_GRAPH_URL}/${instagramUserId}/collaborative_media`
+      );
+      for (const item of collabMedia) {
+        if (item?.id && !mediaById.has(item.id)) {
+          mediaById.set(item.id, item);
+        }
+      }
+    } catch (err) {
+      console.warn(
+        "Collaborative media fetch skipped:",
+        err.response?.data?.error?.message || err.message
+      );
+    }
+  }
+
+  return Array.from(mediaById.values());
 };
