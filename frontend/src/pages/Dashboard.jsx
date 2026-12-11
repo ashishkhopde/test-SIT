@@ -51,6 +51,12 @@ export default function Dashboard() {
 
   const filteredMedia = useMemo(() => {
     if (mediaFilter === "ALL") return media;
+    if (mediaFilter === "IMAGE") {
+      return media.filter(
+        (item) =>
+          item.mediaType === "IMAGE" || item.mediaType === "CAROUSEL_ALBUM"
+      );
+    }
     return media.filter((item) => item.mediaType === mediaFilter);
   }, [media, mediaFilter]);
 
@@ -300,7 +306,6 @@ export default function Dashboard() {
                   { key: "ALL", label: "All" },
                   { key: "IMAGE", label: "Photos" },
                   { key: "VIDEO", label: "Reels & Video" },
-                  // { key: "CAROUSEL_ALBUM", label: "Carousels" },
                 ].map((tab) => {
                   const active = mediaFilter === tab.key;
                   return (
@@ -383,7 +388,7 @@ function MediaCard({ item }) {
     item.mediaType === "VIDEO"
       ? { label: "Reel / Video", Icon: Film }
       : item.mediaType === "CAROUSEL_ALBUM"
-      ? { label: "Carousel", Icon: Layers }
+      ? { label: "Photo", Icon: Layers }
       : { label: "Photo", Icon: Image };
 
   const TypeIcon = typeMeta.Icon;
